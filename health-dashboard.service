@@ -1,0 +1,14 @@
+[Unit]
+Description=Health Dashboard
+After=network.target
+
+[Service]
+Type=simple
+User=benny
+WorkingDirectory=/home/benny/dev/python/health-dashboard
+ExecStart=/usr/bin/python3 /home/benny/dev/python/health-dashboard/server.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

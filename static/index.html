@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Health Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --border: #2a2d3a;
+    --text: #e2e8f0;
+    --muted: #718096;
+    --accent: #6366f1;
+    --green: #10b981;
+    --red: #ef4444;
+    --orange: #f59e0b;
+    --blue: #3b82f6;
+    --purple: #8b5cf6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; min-height: 100vh; }
+
+  header { padding: 1.5rem 2rem; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  header h1 { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.01em; }
+  header .meta { color: var(--muted); font-size: 0.8rem; }
+
+  .controls { padding: 1rem 2rem; display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--border); }
+  .controls label { font-size: 0.8rem; color: var(--muted); }
+  .controls input[type=date], .controls select {
+    background: var(--surface); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 0.4rem 0.6rem; font-size: 0.85rem; cursor: pointer;
+  }
+  .controls button {
+    background: var(--accent); color: #fff; border: none; border-radius: 6px;
+    padding: 0.45rem 1rem; font-size: 0.85rem; cursor: pointer; font-weight: 500;
+  }
+  .controls button:hover { opacity: 0.85; }
+
+  .stats-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 1rem; padding: 1.5rem 2rem;
+  }
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 1rem 1.25rem;
+  }
+  .stat-card .label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.4rem; }
+  .stat-card .value { font-size: 1.6rem; font-weight: 700; }
+  .stat-card .sub { font-size: 0.75rem; color: var(--muted); margin-top: 0.2rem; }
+
+  .charts { padding: 0 2rem 2rem; display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+  @media (max-width: 900px) { .charts { grid-template-columns: 1fr; } }
+
+  .chart-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 1.25rem;
+  }
+  .chart-card.wide { grid-column: 1 / -1; }
+  .chart-card h3 { font-size: 0.85rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 1rem; }
+  .chart-wrap { position: relative; height: 220px; }
+
+  .source-select { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  .source-btn {
+    background: var(--border); border: none; color: var(--muted); border-radius: 4px;
+    padding: 0.2rem 0.6rem; font-size: 0.75rem; cursor: pointer;
+  }
+  .source-btn.active { background: var(--accent); color: #fff; }
+
+  .loader { text-align: center; padding: 2rem; color: var(--muted); }
+
+  /* ── AI Chat ── */
+  .ai-section { padding: 0 2rem 3rem; }
+  .ai-section h2 { font-size: 0.85rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 1rem; }
+
+  .ai-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+
+  .ai-settings { padding: 1rem 1.25rem; border-bottom: 1px solid var(--border); display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+  .ai-settings input[type=password], .ai-settings input[type=text] {
+    background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 0.4rem 0.75rem; font-size: 0.85rem; flex: 1; min-width: 200px;
+  }
+  .ai-settings select {
+    background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 0.4rem 0.6rem; font-size: 0.85rem;
+  }
+  .ai-settings label { font-size: 0.8rem; color: var(--muted); white-space: nowrap; }
+
+  .ai-notes { padding: 1rem 1.25rem; border-bottom: 1px solid var(--border); }
+  .ai-notes label { font-size: 0.75rem; color: var(--muted); display: block; margin-bottom: 0.4rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  .ai-notes textarea {
+    width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 0.5rem 0.75rem; font-size: 0.82rem; font-family: inherit;
+    resize: vertical; min-height: 60px; line-height: 1.5;
+  }
+  .ai-notes .notes-row { display: flex; justify-content: flex-end; margin-top: 0.4rem; }
+  .save-btn {
+    background: transparent; color: var(--muted); border: 1px solid var(--border);
+    border-radius: 5px; padding: 0.25rem 0.75rem; font-size: 0.78rem; cursor: pointer;
+  }
+  .save-btn:hover { color: var(--text); border-color: var(--text); }
+
+  .ai-messages { padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem; max-height: 500px; overflow-y: auto; }
+  .ai-messages:empty::after { content: 'Ask anything about your health data...'; color: var(--muted); font-size: 0.85rem; }
+
+  .msg { display: flex; flex-direction: column; gap: 0.25rem; }
+  .msg.user { align-items: flex-end; }
+  .msg.assistant { align-items: flex-start; }
+  .msg-bubble {
+    max-width: 80%; padding: 0.65rem 0.9rem; border-radius: 10px; font-size: 0.875rem; line-height: 1.6; white-space: pre-wrap;
+  }
+  .msg.user .msg-bubble { background: var(--accent); color: #fff; border-bottom-right-radius: 3px; }
+  .msg.assistant .msg-bubble { background: var(--border); color: var(--text); border-bottom-left-radius: 3px; }
+  .msg-label { font-size: 0.7rem; color: var(--muted); padding: 0 0.25rem; }
+
+  .ai-input-row { padding: 1rem 1.25rem; border-top: 1px solid var(--border); display: flex; gap: 0.75rem; }
+  .ai-input-row textarea {
+    flex: 1; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 0.6rem 0.75rem; font-size: 0.875rem; font-family: inherit;
+    resize: none; height: 42px; max-height: 120px; line-height: 1.5; overflow-y: auto;
+  }
+  .ai-input-row textarea:focus { outline: none; border-color: var(--accent); }
+  .send-btn {
+    background: var(--accent); color: #fff; border: none; border-radius: 8px;
+    padding: 0 1.1rem; font-size: 0.875rem; cursor: pointer; font-weight: 500; white-space: nowrap;
+  }
+  .send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .send-btn:hover:not(:disabled) { opacity: 0.85; }
+
+  .context-toggle { padding: 0.5rem 1.25rem; border-top: 1px solid var(--border); }
+  .context-toggle summary { font-size: 0.75rem; color: var(--muted); cursor: pointer; user-select: none; }
+  .context-toggle pre { margin-top: 0.5rem; font-size: 0.72rem; color: var(--muted); white-space: pre-wrap; line-height: 1.5; max-height: 200px; overflow-y: auto; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>&#x2665; Health Dashboard</h1>
+  <div class="meta" id="meta-info">Loading...</div>
+</header>
+
+<div class="controls">
+  <div>
+    <label>From</label><br>
+    <input type="date" id="from-date">
+  </div>
+  <div>
+    <label>To</label><br>
+    <input type="date" id="to-date">
+  </div>
+  <div>
+    <label>Quick range</label><br>
+    <select id="quick-range">
+      <option value="7">Last 7 days</option>
+      <option value="30">Last 30 days</option>
+      <option value="90" selected>Last 90 days</option>
+      <option value="180">Last 6 months</option>
+      <option value="365">Last year</option>
+      <option value="0">All time</option>
+    </select>
+  </div>
+  <div>
+    <label>Source</label><br>
+    <div class="source-select" id="source-buttons"></div>
+  </div>
+  <div style="margin-top:1.2rem">
+    <button onclick="loadAll()">Refresh</button>
+  </div>
+</div>
+
+<div class="stats-grid" id="stats-grid">
+  <div class="loader">Loading stats...</div>
+</div>
+
+<div class="charts">
+  <div class="chart-card wide">
+    <h3>Daily Overview — HRV &amp; Resting Heart Rate</h3>
+    <div class="chart-wrap"><canvas id="chart-overview"></canvas></div>
+  </div>
+  <div class="chart-card">
+    <h3>Sleep Duration (hrs)</h3>
+    <div class="chart-wrap"><canvas id="chart-sleep"></canvas></div>
+  </div>
+  <div class="chart-card">
+    <h3>Sleep Stage Breakdown</h3>
+    <div class="chart-wrap"><canvas id="chart-stages"></canvas></div>
+  </div>
+  <div class="chart-card">
+    <h3>HRV Distribution (SDNN ms)</h3>
+    <div class="chart-wrap"><canvas id="chart-hrv-dist"></canvas></div>
+  </div>
+  <div class="chart-card">
+    <h3>Resting Heart Rate</h3>
+    <div class="chart-wrap"><canvas id="chart-rhr"></canvas></div>
+  </div>
+</div>
+
+<!-- ── AI Health Advisor ── -->
+<div class="ai-section">
+  <h2>AI Health Advisor</h2>
+  <div class="ai-card">
+
+    <div class="ai-settings">
+      <label>Gemini API Key</label>
+      <input type="password" id="gemini-key" placeholder="AIza..." autocomplete="off">
+      <label>Context window</label>
+      <select id="context-days">
+        <option value="7">7 days</option>
+        <option value="30" selected>30 days</option>
+        <option value="90">90 days</option>
+      </select>
+    </div>
+
+    <div class="ai-notes">
+      <label>Personal notes (included in every prompt)</label>
+      <textarea id="personal-notes" placeholder="e.g. started rowing program Feb 22, aiming for sub-65 RHR, no alcohol since Feb 10..."></textarea>
+      <div class="notes-row"><button class="save-btn" onclick="saveNotes()">Save notes</button></div>
+    </div>
+
+    <div class="ai-messages" id="ai-messages"></div>
+
+    <div class="ai-input-row">
+      <textarea id="ai-input" placeholder="Ask about your health data..." rows="1"
+        onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMessage()}"
+        oninput="this.style.height='42px';this.style.height=Math.min(this.scrollHeight,120)+'px'"></textarea>
+      <button class="send-btn" id="send-btn" onclick="sendMessage()">Send</button>
+    </div>
+
+    <details class="context-toggle">
+      <summary>View context sent to Gemini</summary>
+      <pre id="context-preview">Click to load...</pre>
+    </details>
+
+  </div>
+</div>
+
+<script>
+const BASE = window.BASE_PATH || '';
+const charts = {};
+let activeSource = null;
+
+function fmt(d) { return d ? d.toISOString().slice(0,10) : ''; }
+
+function setQuickRange(days) {
+  const to = new Date();
+  document.getElementById('to-date').value = fmt(to);
+  if (days > 0) {
+    const from = new Date(to - days * 86400000);
+    document.getElementById('from-date').value = fmt(from);
+  } else {
+    document.getElementById('from-date').value = '';
+  }
+}
+
+document.getElementById('quick-range').addEventListener('change', e => {
+  setQuickRange(+e.target.value);
+  loadAll();
+});
+
+setQuickRange(90);
+
+function getParams() {
+  const from = document.getElementById('from-date').value;
+  const to = document.getElementById('to-date').value;
+  const p = new URLSearchParams();
+  if (from) p.set('from_date', from);
+  if (to) p.set('to_date', to);
+  if (activeSource) p.set('source', activeSource);
+  return p.toString();
+}
+
+async function api(path) {
+  const r = await fetch(BASE + path);
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+function makeChart(id, type, labels, datasets, opts = {}) {
+  const ctx = document.getElementById(id).getContext('2d');
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(ctx, {
+    type,
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#718096', boxWidth: 12 } } },
+      scales: type !== 'doughnut' ? {
+        x: { ticks: { color: '#718096', maxTicksLimit: 10 }, grid: { color: '#2a2d3a' } },
+        y: { ticks: { color: '#718096' }, grid: { color: '#2a2d3a' } },
+      } : {},
+      ...opts,
+    }
+  });
+}
+
+async function loadMeta() {
+  try {
+    const m = await api('/api/meta');
+    document.getElementById('meta-info').textContent =
+      `${Object.values(m.counts||{}).reduce((a,b)=>a+b,0).toLocaleString()} records · imported ${m.imported_at?.slice(0,16) ?? ''}`;
+
+    const sources = m.sources || [];
+    const btns = document.getElementById('source-buttons');
+    btns.innerHTML = `<button class="source-btn ${activeSource===null?'active':''}" onclick="setSource(null,this)">All</button>`;
+    sources.forEach(s => {
+      const b = document.createElement('button');
+      b.className = `source-btn ${activeSource===s?'active':''}`;
+      b.textContent = s.replace(/Benny's /g,'').replace(' Watch','');
+      b.title = s;
+      b.onclick = () => setSource(s, b);
+      btns.appendChild(b);
+    });
+  } catch(e) { console.error(e); }
+}
+
+function setSource(src, btn) {
+  activeSource = src;
+  document.querySelectorAll('.source-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  loadAll();
+}
+
+async function loadInsights() {
+  const p = getParams();
+  const data = await api(`/api/insights/daily?${p}`);
+
+  const dates = data.map(d => d.date).reverse();
+  const hrv   = data.map(d => d.hrv_avg).reverse();
+  const rhr   = data.map(d => d.rhr_avg).reverse();
+  const hr    = data.map(d => d.hr_avg).reverse();
+  const sleep = data.map(d => d.sleep_hrs).reverse();
+
+  // Stats cards
+  const recent = data.slice(0, 7);
+  const avg = arr => {
+    const v = arr.filter(x => x != null);
+    return v.length ? (v.reduce((a,b)=>a+b,0)/v.length).toFixed(1) : '—';
+  };
+  document.getElementById('stats-grid').innerHTML = `
+    <div class="stat-card">
+      <div class="label">Avg HRV (7d)</div>
+      <div class="value" style="color:#8b5cf6">${avg(recent.map(d=>d.hrv_avg))}</div>
+      <div class="sub">ms SDNN</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Resting HR (7d)</div>
+      <div class="value" style="color:#3b82f6">${avg(recent.map(d=>d.rhr_avg))}</div>
+      <div class="sub">bpm avg</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Avg HR (7d)</div>
+      <div class="value" style="color:#f59e0b">${avg(recent.map(d=>d.hr_avg))}</div>
+      <div class="sub">bpm avg</div>
+    </div>
+    <div class="stat-card">
+      <div class="label">Sleep (7d)</div>
+      <div class="value" style="color:#10b981">${avg(recent.map(d=>d.sleep_hrs))}</div>
+      <div class="sub">hrs/night avg</div>
+    </div>
+  `;
+
+  makeChart('chart-overview', 'line', dates, [
+    { label: 'HRV (ms)', data: hrv, borderColor: '#8b5cf6', backgroundColor: 'transparent', tension: 0.3, yAxisID: 'y' },
+    { label: 'Resting HR', data: rhr, borderColor: '#3b82f6', backgroundColor: 'transparent', tension: 0.3, yAxisID: 'y2' },
+    { label: 'Avg HR', data: hr, borderColor: '#f59e0b', backgroundColor: 'transparent', tension: 0.3, borderDash: [4,2], yAxisID: 'y2' },
+  ], {
+    scales: {
+      x: { ticks: { color: '#718096', maxTicksLimit: 12 }, grid: { color: '#2a2d3a' } },
+      y:  { position: 'left',  ticks: { color: '#8b5cf6' }, grid: { color: '#2a2d3a' }, title: { display: true, text: 'HRV (ms)', color: '#8b5cf6' } },
+      y2: { position: 'right', ticks: { color: '#3b82f6' }, grid: { drawOnChartArea: false }, title: { display: true, text: 'HR (bpm)', color: '#3b82f6' } },
+    }
+  });
+
+  return { dates, sleep };
+}
+
+async function loadSleep(dates, sleepFromInsights) {
+  const p = getParams();
+  const data = await api(`/api/sleep/summary?limit=200&${p}`);
+  const byDate = {};
+  data.forEach(d => {
+    if (!byDate[d.date]) byDate[d.date] = d;
+  });
+
+  const labels = dates;
+  const sleepHrs = labels.map(d => byDate[d]?.asleep_min > 0
+    ? +(byDate[d].asleep_min / 60).toFixed(2)
+    : sleepFromInsights[dates.indexOf(d)] ?? null
+  );
+  const deep  = labels.map(d => +((byDate[d]?.deep_min||0)/60).toFixed(2));
+  const core  = labels.map(d => +((byDate[d]?.core_min||0)/60).toFixed(2));
+  const rem   = labels.map(d => +((byDate[d]?.rem_min||0)/60).toFixed(2));
+  const awake = labels.map(d => +((byDate[d]?.awake_min||0)/60).toFixed(2));
+
+  makeChart('chart-sleep', 'bar', labels, [
+    { label: 'Sleep (hrs)', data: sleepHrs, backgroundColor: '#10b98166', borderColor: '#10b981', borderWidth: 1 },
+  ], { scales: {
+    x: { ticks: { color:'#718096', maxTicksLimit:10 }, grid:{color:'#2a2d3a'} },
+    y: { ticks: {color:'#718096'}, grid:{color:'#2a2d3a'} },
+  }});
+
+  const hasStages = deep.some(v=>v>0) || rem.some(v=>v>0);
+  if (hasStages) {
+    makeChart('chart-stages', 'bar', labels, [
+      { label: 'Deep',  data: deep,  backgroundColor: '#6366f1aa', stack: 's' },
+      { label: 'Core',  data: core,  backgroundColor: '#3b82f6aa', stack: 's' },
+      { label: 'REM',   data: rem,   backgroundColor: '#8b5cf6aa', stack: 's' },
+      { label: 'Awake', data: awake, backgroundColor: '#ef444466', stack: 's' },
+    ], { scales: {
+      x: { stacked:true, ticks:{color:'#718096',maxTicksLimit:10}, grid:{color:'#2a2d3a'} },
+      y: { stacked:true, ticks:{color:'#718096'}, grid:{color:'#2a2d3a'} },
+    }});
+  } else {
+    document.getElementById('chart-stages').getContext('2d').canvas.parentNode.innerHTML +=
+      '<p style="color:#718096;text-align:center;margin-top:4rem;font-size:0.85rem">No sleep stage data (Core/Deep/REM)<br>requires Apple Watch sleep tracking</p>';
+  }
+}
+
+async function loadHRV() {
+  const p = getParams();
+  const data = await api(`/api/hrv?granularity=daily&limit=500&${p}`);
+  const labels = data.map(d=>d.date).reverse();
+  const avgs   = data.map(d=>d.avg).reverse();
+
+  // Simple histogram
+  const vals = avgs.filter(Boolean);
+  const min = Math.floor(Math.min(...vals)/5)*5;
+  const max = Math.ceil(Math.max(...vals)/5)*5;
+  const buckets = {};
+  for (let i=min; i<=max; i+=5) buckets[i]=0;
+  vals.forEach(v => { const b=Math.floor(v/5)*5; buckets[b]=(buckets[b]||0)+1; });
+
+  makeChart('chart-hrv-dist', 'bar', Object.keys(buckets).map(b=>b+'–'+(+b+5)), [
+    { label: 'Days', data: Object.values(buckets), backgroundColor: '#8b5cf6aa', borderColor:'#8b5cf6', borderWidth:1 },
+  ], { scales: {
+    x: { ticks:{color:'#718096'}, grid:{color:'#2a2d3a'} },
+    y: { ticks:{color:'#718096'}, grid:{color:'#2a2d3a'} },
+  }});
+}
+
+async function loadRHR() {
+  const p = getParams();
+  const data = await api(`/api/resting-heart-rate?limit=500&${p}`);
+  const labels = data.map(d=>d.date).reverse();
+  const avgs   = data.map(d=>d.avg).reverse();
+  const mins   = data.map(d=>d.min).reverse();
+
+  makeChart('chart-rhr', 'line', labels, [
+    { label: 'Avg RHR', data: avgs, borderColor:'#3b82f6', backgroundColor:'#3b82f620', fill:true, tension:0.3 },
+    { label: 'Min RHR', data: mins, borderColor:'#10b981', backgroundColor:'transparent', tension:0.3, borderDash:[4,2] },
+  ], { scales: {
+    x: { ticks:{color:'#718096',maxTicksLimit:10}, grid:{color:'#2a2d3a'} },
+    y: { ticks:{color:'#718096'}, grid:{color:'#2a2d3a'} },
+  }});
+}
+
+async function loadAll() {
+  try {
+    const { dates, sleep } = await loadInsights();
+    await Promise.all([loadSleep(dates, sleep), loadHRV(), loadRHR()]);
+  } catch(e) {
+    console.error(e);
+    alert('Error loading data: ' + e.message);
+  }
+}
+
+loadMeta().then(loadAll);
+
+// ── AI Chat ──────────────────────────────────────────────────────────────────
+
+const GEMINI_MODEL = 'gemini-2.0-flash';
+const SYSTEM_PROMPT = `You are a knowledgeable health advisor analyzing real biometric data from an Apple Watch.
+Give specific, actionable advice grounded in the data provided. Be concise and direct.
+When you see patterns (illness, stress, poor sleep), name them explicitly.
+Do not give generic disclaimers — the user understands this is not medical advice.`;
+
+// Load saved key and notes on startup
+window.addEventListener('load', async () => {
+  const saved = localStorage.getItem('gemini_api_key');
+  if (saved) document.getElementById('gemini-key').value = saved;
+
+  const r = await fetch(BASE + '/api/notes');
+  const d = await r.json();
+  document.getElementById('personal-notes').value = d.notes || '';
+});
+
+// Save API key to localStorage when changed
+document.getElementById('gemini-key').addEventListener('change', e => {
+  localStorage.setItem('gemini_api_key', e.target.value.trim());
+});
+
+async function saveNotes() {
+  const notes = document.getElementById('personal-notes').value;
+  await fetch(BASE + '/api/notes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ notes }),
+  });
+  const btn = document.querySelector('.save-btn');
+  btn.textContent = 'Saved ✓';
+  setTimeout(() => btn.textContent = 'Save notes', 2000);
+}
+
+async function getContext() {
+  const days = document.getElementById('context-days').value;
+  const r = await fetch(BASE + `/api/llm-context?days=${days}`);
+  const d = await r.json();
+  document.getElementById('context-preview').textContent = d.context;
+  return d.context;
+}
+
+function addMessage(role, text) {
+  const box = document.getElementById('ai-messages');
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  div.innerHTML = `
+    <div class="msg-label">${role === 'user' ? 'You' : 'Gemini'}</div>
+    <div class="msg-bubble">${text.replace(/</g,'&lt;').replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>').replace(/\n/g,'<br>')}</div>
+  `;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+  return div;
+}
+
+const conversationHistory = [];
+
+async function sendMessage() {
+  const key = document.getElementById('gemini-key').value.trim();
+  if (!key) { alert('Enter your Gemini API key first.'); return; }
+
+  const input = document.getElementById('ai-input');
+  const question = input.value.trim();
+  if (!question) return;
+
+  const btn = document.getElementById('send-btn');
+  btn.disabled = true;
+  input.value = '';
+  input.style.height = '42px';
+
+  addMessage('user', question);
+
+  // Get fresh context from server
+  const context = await getContext();
+
+  // Build full prompt for first message or include context reference
+  const isFirst = conversationHistory.length === 0;
+  const userContent = isFirst
+    ? `${context}\n\n---\n\nUser question: ${question}`
+    : question;
+
+  conversationHistory.push({ role: 'user', parts: [{ text: userContent }] });
+
+  const thinkingDiv = addMessage('assistant', '...');
+
+  try {
+    const resp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${key}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+          contents: conversationHistory,
+          generationConfig: { temperature: 0.7, maxOutputTokens: 1024 },
+        }),
+      }
+    );
+
+    if (!resp.ok) {
+      const err = await resp.json();
+      throw new Error(err.error?.message || resp.statusText);
+    }
+
+    const data = await resp.json();
+    const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || 'No response.';
+
+    conversationHistory.push({ role: 'model', parts: [{ text: reply }] });
+    thinkingDiv.querySelector('.msg-bubble').innerHTML =
+      reply.replace(/</g,'&lt;').replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>').replace(/\n/g,'<br>');
+
+  } catch(e) {
+    thinkingDiv.querySelector('.msg-bubble').textContent = `Error: ${e.message}`;
+    thinkingDiv.querySelector('.msg-bubble').style.background = '#ef444433';
+    conversationHistory.pop(); // remove failed message
+  }
+
+  btn.disabled = false;
+  input.focus();
+}
+
+// Load context preview when dropdown changes
+document.getElementById('context-days').addEventListener('change', () => {
+  const preview = document.getElementById('context-preview');
+  if (preview.textContent !== 'Click to load...') getContext();
+});
+
+document.querySelector('.context-toggle').addEventListener('toggle', e => {
+  if (e.target.open && document.getElementById('context-preview').textContent === 'Click to load...') {
+    getContext();
+  }
+});
+</script>
+</body>
+</html>
